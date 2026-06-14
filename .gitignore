@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Veritabanı (çalışma zamanında oluşur)
+telemetry.db
+
+# Dashboard çıktısı
+dashboard.png
+
+# Visual Studio
+.vs/
+
+# Ortam
+.env
+*.env
