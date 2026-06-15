@@ -107,6 +107,7 @@ class TelemetrySubscriber:
         self.light_buffer = deque(maxlen=ROLLING_WINDOW)
         self.message_count = 0
         self.error_count = 0
+        self.last_led_on = None  # son gönderilen LED durumu (değişince publish eder)
 
         self.client = mqtt.Client(
             mqtt.CallbackAPIVersion.VERSION2,
@@ -153,26 +154,40 @@ class TelemetrySubscriber:
         self.light_buffer.append(isik)
 
         if len(self.light_buffer) == ROLLING_WINDOW:
-            predicted = predict_next_lux(list(self.light_buffer))
-            decision = decide_led(predicted, self.profile)
-            self.db.insert_decision(predicted, decision)
+            try:
+                predicted = predict_next_lux(list(self.light_buffer))
+                decision = decide_led(predicted, self.profile)
+                self.db.insert_decision(predicted, decision)
 
-            led_command = {
-                "led_on": decision["led_on"],
-                "pwm": decision["pwm"],
-                "timestamp": timestamp,
-            }
-            self.client.publish(
-                LED_COMMAND_TOPIC, json.dumps(led_command), qos=1
-            )
-
-            durum = "ACIK" if decision["led_on"] else "KAPALI"
-            print(
-                f"[#{self.message_count:04d}] "
-                f"Isik: {isik:7.0f} lux  |  "
-                f"Tahmin: {predicted:7.0f} lux  |  "
-                f"LED {durum}  PWM: {decision['pwm']:3d}"
-            )
+                # Sadece durum değiştiğinde MQTT gönder (ESP'yi her saniye flood'lama)
+                if decision["led_on"] != self.last_led_on:
+                    self.last_led_on = decision["led_on"]
+                    led_command = {
+                        "led_on": decision["led_on"],
+                        "pwm": decision["pwm"],
+                        "timestamp": timestamp,
+                    }
+                    self.client.publish(
+                        LED_COMMAND_TOPIC, json.dumps(led_command), qos=1
+                    )
+                    durum = "ACIK" if decision["led_on"] else "KAPALI"
+                    print(
+                        f"[#{self.message_count:04d}] "
+                        f"Isik: {isik:7.0f} lux  |  "
+                        f"Tahmin: {predicted:7.0f} lux  |  "
+                        f"LED {durum}  PWM: {decision['pwm']:3d}  *** KOMUT GONDERILDI ***"
+                    )
+                else:
+                    durum = "ACIK" if decision["led_on"] else "KAPALI"
+                    print(
+                        f"[#{self.message_count:04d}] "
+                        f"Isik: {isik:7.0f} lux  |  "
+                        f"Tahmin: {predicted:7.0f} lux  |  "
+                        f"LED {durum}  PWM: {decision['pwm']:3d}"
+                    )
+            except Exception as e:
+                self.error_count += 1
+                print(f"[#{self.message_count:04d}] AI HATA: {e}")
         else:
             kalan = ROLLING_WINDOW - len(self.light_buffer)
             print(

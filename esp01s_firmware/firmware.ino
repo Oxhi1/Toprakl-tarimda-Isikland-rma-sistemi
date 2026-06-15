@@ -86,11 +86,16 @@ void reconnectMQTT() {
  * Manuel parse — ArduinoJson olmadan, RAM tasarrufu icin
  */
 void onMqttMessage(char* topic, byte* payload, unsigned int length) {
-  char msg[length + 1];
+  // Sadece LED komut topic'ini isle
+  if (strcmp(topic, TOPIC_LED) != 0) return;
+
+  // Sabit buffer - VLA kullanma (ESP8266 stack'i sinirli)
+  char msg[256];
+  if (length >= sizeof(msg)) return;  // asiri uzun mesaji yoksay
   memcpy(msg, payload, length);
   msg[length] = '\0';
 
-  // "pwm" alanini bul ve PWM degerini uygula
+  // "pwm" degerini bul ve MOSFET'e uygula
   char* pwmPtr = strstr(msg, "\"pwm\":");
   if (pwmPtr != NULL) {
     int pwm = atoi(pwmPtr + 6);
